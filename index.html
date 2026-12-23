@@ -1,11 +1,239 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="utf-8">
-  <meta http-equiv="refresh" content="0; url=./caretta-digital-twin/">
-  <title>Yönlendiriliyor...</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caretta Digital Twin</title>
+<meta name="claude:search" content="Kıyı ışık kontrastını hesaplayan web tabanlı bir fizik simülasyonu ve doğrulama paneli. Kullanıcı ay ışığı açısını ve yapay kıyı aydınlatmasını değiştirir, fiziksel sensör ölçümlerini girer ve simülasyon ile ölçümün hata analizini grafiklerle görür. Gece kıyısı temalı koyu deniz renkli bir dijital ikiz arayüzüdür.">
+<meta name="description" content="Caretta Digital Twin – Kıyı Işık Simülasyonu ve Doğrulama Platformu">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <a href="./caretta-digital-twin/">Sayfaya git</a>
+<header class="top">
+  <a class="brand" href="#panel" aria-label="Ana sayfa">
+    <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><circle cx="27" cy="11" r="6" fill="var(--moon)"/><path d="M4 30c5-4 9-4 14 0s9 4 14 0 6-3 6-3v9H4z" fill="var(--sea)"/><ellipse cx="16" cy="25" rx="6" ry="4.2" fill="var(--sand)"/><circle cx="23" cy="24" r="2" fill="var(--sand)"/></svg>
+    <span><b>Caretta Digital Twin</b><small>Kıyı Işık Simülasyonu ve Doğrulama Platformu</small></span>
+  </a>
+  <nav class="tabs scroll" id="tabs" aria-label="Bölümler">
+    <a href="#panel">Panel</a>
+    <a href="#simulasyon">Simülasyon</a>
+    <a href="#deney">Deney matrisi</a>
+    <a href="#veri">Veri girişi</a>
+    <a href="#dogrulama">Doğrulama</a>
+    <a href="#kalibrasyon">Kalibrasyon</a>
+    <a href="#rapor">Rapor</a>
+    <a href="#yontem">Yöntem</a>
+  </nav>
+</header>
+
+<main id="app">
+<!-- ============================== PANEL ============================== -->
+<section class="view" id="v-panel">
+  <div class="hero">
+    <div class="hero-pic"><canvas id="heroScene" aria-label="Deney düzeneğinin canlı yan görünümü"></canvas></div>
+    <div class="hero-txt">
+      <p class="kicker">Dijital ikiz · fiziksel model doğrulaması</p>
+      <h1 id="heroTitle">Simülasyon, fiziksel ölçümlerle karşılaştırılmaya hazır</h1>
+      <p id="heroLead" class="lead">Ay ışığı açısı ve yapay kıyı aydınlatmasının deniz-kara ışık kontrastına etkisini hesaplayın, sensör verilerinizi girin, hatayı ölçün.</p>
+      <div class="kpis" id="kpis"></div>
+      <div class="row gap">
+        <a class="btn" href="#simulasyon">Simülasyonu aç</a>
+        <a class="btn ghost" href="#veri">Ölçüm gir</a>
+        <a class="btn ghost" href="#dogrulama">Hata analizine bak</a>
+      </div>
+    </div>
+  </div>
+  <div class="grid3">
+    <article class="card"><h3>Mutlak hata haritası</h3><p class="mute">Satır: ay ışığı açısı · sütun: yapay ışık düzeyi</p><div id="panelHeat"></div></article>
+    <article class="card"><h3>Kontrastın yapay ışıkla değişimi</h3><p class="mute">Simülasyon (düz) ve fiziksel ölçüm (kesikli)</p><div id="panelLines"></div></article>
+    <article class="card"><h3>İş akışı</h3>
+      <ol class="steps">
+        <li><b>Simülasyon</b> — açı ve ışık düzeyini ayarlayın, kontrastı görün.</li>
+        <li><b>Deney matrisi</b> — 3 açı × 3 düzey = 9 koşul (D1–D9).</li>
+        <li><b>Veri girişi</b> — sensör ölçümlerini elle, CSV ile ya da Arduino'dan canlı alın.</li>
+        <li><b>Doğrulama</b> — mutlak hata, yüzde hata, RMSE, R² ve grafikler.</li>
+        <li><b>Kalibrasyon</b> — modeli ölçümlere uydurup hatayı azaltın.</li>
+        <li><b>Rapor</b> — Tablo 1'i ve grafikleri rapora aktarın.</li>
+      </ol>
+    </article>
+  </div>
+</section>
+
+<!-- ============================ SİMÜLASYON ============================ -->
+<section class="view" id="v-simulasyon">
+  <h2>Etkileşimli simülasyon</h2>
+  <p class="lead">Ters kare yasası, Lambert kosinüs yasası ve yüzey yansıtıcılığıyla deniz ve kara sensörlerinin göreceği aydınlanmayı anlık hesaplar.</p>
+  <div class="simgrid">
+    <div class="card controls">
+      <label for="sAngle">Ay ışığı geliş açısı θ (yüzey normaline göre) <output id="oAngle"></output></label>
+      <input type="range" id="sAngle" min="0" max="85" step="1">
+      <div class="chips" id="angleChips"></div>
+      <label for="sArt">Yapay kıyı aydınlatması <output id="oArt"></output></label>
+      <input type="range" id="sArt" min="0" max="100" step="0.5">
+      <div class="chips" id="artChips"></div>
+      <details>
+        <summary>Yüzey ve kaynak parametreleri</summary>
+        <label for="sRhoSea">Deniz yüzeyi yansıtıcılığı ρ<sub>deniz</sub> <output id="oRhoSea"></output></label>
+        <input type="range" id="sRhoSea" min="0.02" max="1" step="0.005">
+        <label for="sRhoLand">Kara yüzeyi yansıtıcılığı ρ<sub>kara</sub> <output id="oRhoLand"></output></label>
+        <input type="range" id="sRhoLand" min="0.01" max="1" step="0.005">
+        <label for="sMoon">Ay kaynağı ışık şiddeti I<sub>ay</sub> (cd*) <output id="oMoon"></output></label>
+        <input type="range" id="sMoon" min="5000" max="200000" step="500">
+        <label class="check"><input type="checkbox" id="sExt"> <span>Kalibre edilmiş genişletilmiş modeli kullan</span></label>
+        <button class="btn small ghost" id="resetParams" type="button">Varsayılanlara dön</button>
+      </details>
+    </div>
+    <div class="card scene"><canvas id="simScene" aria-label="Yan görünüm"></canvas></div>
+  </div>
+  <div class="grid3">
+    <article class="card"><h3>Sensör okumaları</h3><div id="readouts" class="readouts"></div></article>
+    <article class="card"><h3>Deniz-kara ışık kontrastı</h3><div id="gauge"></div></article>
+    <article class="card"><h3>Üstten aydınlanma haritası</h3><canvas id="topMap" class="topmap" aria-label="Platform üstünden aydınlanma ısı haritası"></canvas><p class="mute small">Sol: deniz · sağ: kara · ● sensör konumları</p></article>
+  </div>
+</section>
+
+<!-- ============================ DENEY MATRİSİ ============================ -->
+<section class="view" id="v-deney">
+  <h2>Deney matrisi (3 × 3 tam faktöriyel)</h2>
+  <p class="lead">Bağımsız değişkenlerin kademelerini fiziksel düzeneğinizle aynı olacak şekilde girin. Simülasyon dokuz koşulu otomatik hesaplar.</p>
+  <div class="grid2">
+    <article class="card">
+      <h3>Kademeler</h3>
+      <div class="levels">
+        <div><h4>Ay ışığı açısı (°)</h4><div id="angleInputs" class="inrow"></div></div>
+        <div><h4>Yapay ışık düzeyi (cd*)</h4><div id="levelInputs" class="inrow"></div></div>
+      </div>
+      <h4>Düzenek geometrisi (cm)</h4>
+      <div id="geoInputs" class="geo"></div>
+    </article>
+    <article class="card"><h3>Simülasyon kontrast matrisi</h3><div id="matrixGrid" class="matrix"></div></article>
+  </div>
+  <article class="card"><h3>D1–D9 simülasyon çıktıları</h3><div class="scroll"><table id="simTable"></table></div></article>
+</section>
+
+<!-- ============================ VERİ GİRİŞİ ============================ -->
+<section class="view" id="v-veri">
+  <h2>Fiziksel ölçüm verileri</h2>
+  <p class="lead">Her koşul için en az üç tekrarlı sensör ölçümü (lüks) girin. Kontrast, ortalama ve standart sapma otomatik hesaplanır.</p>
+  <div class="row gap wrap toolbar">
+    <label class="btn ghost file">CSV içe aktar<input type="file" id="csvIn" accept=".csv,.txt"></label>
+    <button class="btn ghost" id="csvOut" type="button">Ölçüm CSV'si indir</button>
+    <button class="btn ghost" id="csvTpl" type="button">Boş şablon CSV</button>
+    <button class="btn ghost" id="loadDemo" type="button">Şablon Tablo 1 örneğini yükle</button>
+    <button class="btn ghost danger" id="clearData" type="button">Tüm ölçümleri temizle</button>
+  </div>
+  <p class="note" id="dataNote"></p>
+  <div class="grid-serial">
+    <div id="dataCards" class="datacards"></div>
+    <aside class="card serial">
+      <h3>Arduino canlı bağlantı</h3>
+      <p class="mute small">Chrome/Edge'de Web Serial ile <code>caretta_sensor.ino</code> çalışan karta bağlanır. Satır biçimi: <code>DATA,E_deniz,E_kara</code></p>
+      <button class="btn" id="serialBtn" type="button">Arduino'ya bağlan</button>
+      <div class="live"><div><small>E<sub>deniz</sub></small><b id="liveSea">—</b></div><div><small>E<sub>kara</sub></small><b id="liveLand">—</b></div><div><small>C</small><b id="liveC">—</b></div></div>
+      <label for="serialCond">Kaydedilecek koşul</label>
+      <select id="serialCond"></select>
+      <label for="serialWin">Ortalama penceresi (örnek)</label>
+      <input type="number" id="serialWin" value="20" min="1" max="500">
+      <button class="btn ghost" id="serialRec" type="button" disabled>Tekrar olarak kaydet</button>
+      <pre id="serialLog" class="log" aria-live="polite"></pre>
+    </aside>
+  </div>
+</section>
+
+<!-- ============================ DOĞRULAMA ============================ -->
+<section class="view" id="v-dogrulama">
+  <h2 id="valTitle">Simülasyon doğrulaması ve hata analizi</h2>
+  <div class="kpis wide" id="valKpis"></div>
+  <article class="card"><h3>Tablo 1. Fiziksel ölçüm ve simülasyon kontrastlarının karşılaştırılması</h3>
+    <div class="scroll"><table id="valTable"></table></div>
+    <div class="row gap wrap"><button class="btn small ghost" id="copyT1" type="button">Tabloyu Word için kopyala</button><span class="mute small" id="copyMsg"></span></div>
+  </article>
+  <div class="grid2">
+    <article class="card"><h3>Koşul bazında kontrast</h3><div id="valBars"></div></article>
+    <article class="card"><h3>Simülasyon ↔ fiziksel uyum</h3><div id="valScatter"></div></article>
+  </div>
+  <div class="grid2">
+    <article class="card"><h3>Yüzde hata haritası (%)</h3><div id="valHeat"></div></article>
+    <article class="card"><h3>Ortalama mutlak hatanın açıyla değişimi</h3><div id="valLines"></div></article>
+  </div>
+  <article class="card"><h3>Araştırma sorularına otomatik yanıt taslağı</h3><div id="rqAnswers" class="rq"></div></article>
+</section>
+
+<!-- ============================ KALİBRASYON ============================ -->
+<section class="view" id="v-kalibrasyon">
+  <h2>Model kalibrasyonu</h2>
+  <p class="lead">Temel Lambert modelinin sınırlılıklarını (speküler su yansıması, LED ışınım açısı, sensör kosinüs hatası) ek katsayılarla modelleyip fiziksel ölçümlere en küçük kareler yöntemiyle uydurur.</p>
+  <div class="grid2">
+    <article class="card">
+      <h3>Uydurulacak katsayılar</h3>
+      <label class="check"><input type="checkbox" id="fRho" checked> <span>Yüzey yansıtıcılıkları (ρ<sub>deniz</sub>, ρ<sub>kara</sub>)</span></label>
+      <label class="check"><input type="checkbox" id="fSpec" checked> <span>Su yüzeyi Fresnel speküler katsayısı k<sub>s</sub></span></label>
+      <label class="check"><input type="checkbox" id="fBeam" checked> <span>LED ışınım yönlülüğü m (cos<sup>m</sup>)</span></label>
+      <label class="check"><input type="checkbox" id="fCos" checked> <span>Sensör kosinüs-yanıt düzeltmesi k<sub>c</sub></span></label>
+      <div class="row gap wrap"><button class="btn" id="runCal" type="button">Kalibrasyonu çalıştır</button><button class="btn ghost" id="applyCal" type="button" disabled>Kalibre modeli uygula</button><button class="btn ghost" id="undoCal" type="button">Temel modele dön</button></div>
+      <p class="note">Uyarı: Kalibrasyon aynı 9 veri üzerinde yapılır. Bilimsel raporda “uydurulmuş model” ile “bağımsız doğrulama”yı ayırın; mümkünse tekrarların yarısıyla kalibre edip diğer yarısıyla test edin.</p>
+    </article>
+    <article class="card"><h3>Sonuç</h3><div id="calOut" class="mute">Kalibrasyon henüz çalıştırılmadı.</div></article>
+  </div>
+  <article class="card"><h3>Temel model, kalibre model ve fiziksel ölçüm</h3><div id="calBars"></div></article>
+</section>
+
+<!-- ============================ RAPOR ============================ -->
+<section class="view" id="v-rapor">
+  <h2>Rapor ve dışa aktarma</h2>
+  <div class="row gap wrap toolbar">
+    <button class="btn" id="printBtn" type="button">Yazdır / PDF olarak kaydet</button>
+    <button class="btn ghost" id="jsonOut" type="button">Proje dosyasını kaydet (.json)</button>
+    <label class="btn ghost file">Proje dosyası aç<input type="file" id="jsonIn" accept=".json"></label>
+    <button class="btn ghost" id="valCsv" type="button">Hata analizi CSV</button>
+  </div>
+  <p class="mute small" id="exportMsg"></p>
+  <article class="card paper" id="reportSheet"></article>
+</section>
+
+<!-- ============================ YÖNTEM ============================ -->
+<section class="view" id="v-yontem">
+  <h2>Yöntem, matematiksel model ve varsayımlar</h2>
+  <div class="grid2">
+    <article class="card prose">
+      <h3>1. Aydınlanma (ters kare + Lambert)</h3>
+      <p class="eq">E = I · cos θ / d²</p>
+      <p>Noktasal bir kaynağın (I, kandela) yatay yüzeydeki bir noktada oluşturduğu aydınlanma, uzaklığın karesiyle azalır ve yüzey normali ile ışın arasındaki açının kosinüsüyle orantılıdır.</p>
+      <h3>2. Sensörün gördüğü yansıyan ışık</h3>
+      <p class="eq">E<sub>ölçülen</sub> = ρ · (E<sub>ay</sub> + E<sub>yapay</sub>) + E<sub>ortam</sub></p>
+      <p>Yüzeyler ideal difüz (Lambertian) kabul edilir; ρ yüzeyin efektif yansıtıcılığıdır (albedo).</p>
+      <h3>3. Deniz-kara ışık kontrastı</h3>
+      <p class="eq">C = (E<sub>deniz</sub> − E<sub>kara</sub>) / (E<sub>deniz</sub> + E<sub>kara</sub>)</p>
+      <p>C &gt; 0 iken deniz yönü daha aydınlıktır (doğal durum). C &lt; 0 ise yapay ışık kontrastı tersine çevirmiştir.</p>
+      <h3>4. Hata metrikleri</h3>
+      <p class="eq">|ΔC| = |C<sub>sim</sub> − C<sub>fiz</sub>| &nbsp;·&nbsp; %Hata = |ΔC| / |C<sub>fiz</sub>| × 100</p>
+      <p>Ek olarak MAE, RMSE, ortalama sapma (bias), Pearson r, R² ve hatanın açı/ışık düzeyiyle doğrusal regresyonu (eğim, p-değeri) hesaplanır. |C<sub>fiz</sub>| &lt; 0,001 olan koşullarda yüzde hata tanımsız sayılır.</p>
+    </article>
+    <article class="card prose">
+      <h3>Geometri</h3>
+      <div id="geoSvg"></div>
+      <h3>Varsayımlar</h3>
+      <ul>
+        <li>Işık kaynakları noktasal ve izotroptur (genişletilmiş modelde LED yönlülüğü eklenir).</li>
+        <li>Ay kaynağı, kıyı çizgisine paralel düzlemde dönen kol üzerindedir; iki sensöre eşit uzaklıktadır.</li>
+        <li>Yüzey yansıtıcılıkları sabittir; çoklu yansıma (inter-reflection) temel modelde yoktur.</li>
+        <li>Ölçüm karanlık kutuda yapılır; ortam ışığı sıfır ya da sabit kabul edilir.</li>
+        <li>Birimler göreli (cd*, lx*) olup sensör kalibrasyonuyla mutlak birime dönüştürülür.</li>
+      </ul>
+      <h3>Sınırlılıklar</h3>
+      <p>Model gerçek bir kıyının atmosferik, meteorolojik ve topografik değişkenlerini içermez. Kontrast değerleri canlıların davranışına doğrudan genellenmez; çalışmada canlı hayvan kullanılmamıştır.</p>
+      <p class="mute small">Sürüm 1.0 · Açık kaynak (MIT) · İnternet bağlantısı olmadan çalışır.</p>
+    </article>
+  </div>
+</section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="js/model.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/serial.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
